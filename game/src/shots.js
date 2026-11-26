@@ -4,14 +4,9 @@
 // same seed always gives the same frame. main.js also borrows the autopilot for the
 // title screen's attract flight.
 
-import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './config.js';
+import { AUTOPILOT_CRUISE_KT, SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE, STEP } from './config.js';
+import { angleDeltaDeg, clamp } from './random.js';
 import { EVENT_CRASH } from './world.js';
-
-export const STEP_S = 1 / 60;
-
-function clamp(v, lo, hi) {
-  return Math.max(lo, Math.min(hi, v));
-}
 
 /** A pilot that aims at the next ring's centre and holds a cruise speed. */
 export function autopilot(world) {
@@ -21,15 +16,13 @@ export function autopilot(world) {
   let steerY = 0;
   if (ring) {
     const desired = (Math.atan2(ring.x - p.x, ring.z - p.z) * 180) / Math.PI;
-    let err = desired - p.headingDeg;
-    if (err > 180) err -= 360;
-    if (err < -180) err += 360;
+    const err = angleDeltaDeg(desired, p.headingDeg);
     steerX = clamp(err / 22, -1, 1);
     steerY = clamp((ring.y - p.y) / 55, -1, 1);
   } else {
     steerY = clamp((110 - p.y) / 55, -1, 1);
   }
-  const throttle = clamp((126 - p.speedKt) / 26, -1, 1);
+  const throttle = clamp((AUTOPILOT_CRUISE_KT - p.speedKt) / 26, -1, 1);
   return { steerX, steerY, throttle };
 }
 
@@ -43,9 +36,9 @@ function badPilot() {
 }
 
 function fly(world, seconds, pilot) {
-  const steps = Math.round(seconds / STEP_S);
+  const steps = Math.round(seconds / STEP);
   for (let i = 0; i < steps; i += 1) {
-    const events = world.step(STEP_S, pilot(world));
+    const events = world.step(STEP, pilot(world));
     if (events & EVENT_CRASH) break;
     if (world.cleared) break;
   }

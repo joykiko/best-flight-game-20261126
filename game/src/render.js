@@ -3,7 +3,7 @@
 // plane is a hand-drawn vector Kestrel, and the cockpit strip carries three lit gauges.
 // Everything is drawn from world state — no images, no fonts, no network.
 
-import { LEVELS, PLANE, RING, SCREEN_CLEAR, SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE, SCREEN_WIN, VALLEY, VIEW } from './config.js';
+import { LEVELS, PLANE, RING, SCREEN_CLEAR, SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE, SCREEN_WIN, TIME_BONUS_PER_SEC, VALLEY, VIEW } from './config.js';
 
 const FOG_FAR = VALLEY.drawDistance;
 
@@ -573,7 +573,7 @@ export function createRenderer(canvas) {
     ctx.fillText(`SCORE ${world.score}`, W - 24, 37);
     ctx.fillStyle = '#eaf6ff';
     ctx.font = '700 17px ui-monospace, monospace';
-    ctx.fillText(`RINGS ${world.ringsHit}/${world.level.rings}`, W - 24, 64);
+    ctx.fillText(`RINGS ${world.ringsHit}/${world.level.rings}${world.ringsMissed > 0 ? ` · MISS ${world.ringsMissed}` : ''}`, W - 24, 64);
     if (world.combo > 1) {
       ctx.fillStyle = '#7be382';
       ctx.fillText(`COMBO ×${world.combo}`, W - 150, 64);
@@ -584,7 +584,7 @@ export function createRenderer(canvas) {
       ctx.textAlign = 'center';
       ctx.font = '600 15px ui-monospace, monospace';
       ctx.fillStyle = 'rgba(234,246,255,0.85)';
-      ctx.fillText(`NEXT RING ${dist} M`, W / 2, 66);
+      ctx.fillText(`NEXT RING ${dist} M · ${world.level.rings - world.nextRing} TO GO`, W / 2, 66);
     }
     if (p.speedKt < PLANE.stallKt && world.over === null) {
       if (Math.floor(world.time * 2.4) % 2 === 0) {
@@ -696,7 +696,7 @@ export function createRenderer(canvas) {
       'Throttle — Shift / Ctrl, or E / Q',
       'Mouse — hold and steer toward the pointer',
       'Gold ring is next · a miss breaks the combo',
-      'P — pause · M — sound on/off',
+      'P / Esc — pause · M — sound on/off',
     ];
     lines.forEach((line, i) => ctx.fillText(line, W / 2, H / 2 - 76 + i * 30));
     ctx.fillStyle = '#ffd34d';
@@ -743,8 +743,8 @@ export function createRenderer(canvas) {
       [
         ['Score', String(world.score)],
         ['Rings flown through', `${world.ringsHit} of ${world.level.rings}`],
+        ['Rings missed', String(world.ringsMissed)],
         ['Best combo', `×${world.bestCombo}`],
-        ['Time in the air', `${Math.floor(world.time)} s`],
       ],
       H / 2 - 34,
     );
@@ -774,7 +774,7 @@ export function createRenderer(canvas) {
         ['Score', String(world.score)],
         ['Rings flown through', `${world.ringsHit} of ${world.level.rings}`],
         ['Best combo', `×${world.bestCombo}`],
-        ['Time bonus already added', `${Math.round(world.timeLeft) * 2} pts`],
+        ['Time bonus already added', `${Math.round(world.timeLeft) * TIME_BONUS_PER_SEC} pts`],
       ],
       H / 2 - 34,
     );

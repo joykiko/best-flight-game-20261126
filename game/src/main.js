@@ -1,13 +1,16 @@
 // Boot and the screen state machine. With ?shot=<name>&seed=<n> the page stages one
 // deterministic scene and draws a single frame (that is how screenshots/ were taken);
 // otherwise it runs the full game: title attract flight, three valleys, pause, retry.
+// Two quality-of-life rules live here, not in the world: the game auto-pauses when
+// the tab is hidden mid-flight, and a stall is announced out loud as well as on the
+// HUD (the audio module rate-limits the beeps itself).
 
-import { LEVELS, SCREEN_CLEAR, SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE, SCREEN_WIN, STEP, VIEW } from './config.js';
+import { LEVELS, PLANE, SCREEN_CLEAR, SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE, SCREEN_WIN, STEP, VIEW } from './config.js';
 import { createAudio } from './audio.js';
 import { createInput } from './input.js';
 import { createRenderer } from './render.js';
 import { autopilot, stageShot } from './shots.js';
-import { createWorld, EVENT_CLEAR, EVENT_CRASH, EVENT_NEAR, EVENT_RING } from './world.js';
+import { createWorld, EVENT_CLEAR, EVENT_CRASH, EVENT_NEAR, EVENT_RING, EVENT_STALL } from './world.js';
 
 const canvas = document.getElementById('game');
 canvas.width = VIEW.width;
@@ -47,6 +50,14 @@ if (shot !== null) {
   world.reset(0, 1, false);
   announce('Skyvale Ring Run. Press Enter to take off.');
 
+  // Never let a hidden tab eat the clock: pause a live run when the page hides.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && screen === SCREEN_PLAY && !paused) {
+      paused = true;
+      announce('Paused — the tab was hidden.');
+    }
+  });
+
   function saveBest() {
     if (world.score > best) {
       best = world.score;
@@ -69,9 +80,22 @@ if (shot !== null) {
     announce(`Level 1, ${LEVELS[0].name}. Fly through ${LEVELS[0].rings} rings.`);
   }
 
+  function retryLevel() {
+    world.score = scoreAtLevelStart;
+    world.reset(world.levelIndex, runSeed, true);
+    world.score = scoreAtLevelStart;
+    screen = SCREEN_PLAY;
+    paused = false;
+    announce(`Level ${world.levelIndex + 1} again. Score ${world.score}.`);
+  }
+
   function handleEvents(events) {
-    if (events & EVENT_RING) audio.ring(world.combo);
+    if (events & EVENT_RING) {
+      audio.ring(world.combo);
+      if (world.combo >= 3) announce(`Combo times ${world.combo}. Score ${world.score}.`);
+    }
     if (events & EVENT_NEAR) audio.nearMiss();
+    if (events & EVENT_STALL) audio.stallWarn();
     if (events & EVENT_CRASH) {
       audio.crash();
       saveBest();
@@ -108,14 +132,8 @@ if (shot !== null) {
     if (input.take('startPressed')) {
       audio.start();
       if (screen === SCREEN_TITLE) startRun();
-      else if (screen === SCREEN_OVER) {
-        world.score = scoreAtLevelStart;
-        world.reset(world.levelIndex, runSeed, true);
-        world.score = scoreAtLevelStart;
-        screen = SCREEN_PLAY;
-        paused = false;
-        announce(`Level ${world.levelIndex + 1} again. Score ${world.score}.`);
-      } else if (screen === SCREEN_CLEAR) {
+      else if (screen === SCREEN_OVER) retryLevel();
+      else if (screen === SCREEN_CLEAR) {
         scoreAtLevelStart = world.score;
         world.reset(world.levelIndex + 1, runSeed, true);
         screen = SCREEN_PLAY;
@@ -146,7 +164,7 @@ if (shot !== null) {
       }
     }
     audio.update(
-      Math.max(0, Math.min(1, (world.plane.speedKt - 55) / 180)),
+      Math.max(0, Math.min(1, (world.plane.speedKt - PLANE.minSpeedKt) / (PLANE.maxSpeedKt - PLANE.minSpeedKt))),
       world.plane.speedKt,
       screen === SCREEN_PLAY && !paused,
     );

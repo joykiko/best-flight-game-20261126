@@ -1,5 +1,7 @@
-// Skyvale Ring Run — shared constants: field geometry, the plane, and the three levels.
-// Everything the world and the renderer agree on lives here so the two never drift apart.
+// Skyvale Ring Run — shared constants: field geometry, the plane, scoring and the
+// three levels. Everything the world, the renderer and the end screens agree on lives
+// here so they can never drift apart: if a number shapes the game, it is named here
+// exactly once and imported everywhere else.
 
 export const VIEW = { width: 1280, height: 720 };
 
@@ -21,7 +23,8 @@ export const PLANE = {
   minSpeedKt: 55,
   maxSpeedKt: 235,
   stallKt: 72,
-  throttleRateKt: 55, // per second at full W/S
+  ceilingY: 395, // hard altitude ceiling, metres — the valley air is thin up there
+  throttleRateKt: 55, // per second at full throttle command
   bankMaxDeg: 58,
   bankRateDeg: 150, // per second toward the commanded bank
   turnRateAtFullBank: 26, // degrees of heading per second
@@ -33,9 +36,16 @@ export const PLANE = {
 export const RING = {
   radiusM: 30,
   score: 100,
+  comboBonusPerStep: 15, // each chained ring in a combo pays this much more than the last
   nearMissM: 16, // passing within ring radius + this, but outside, still pays a little
   nearScore: 25,
 };
+
+/** Points per second of clock left when a valley is cleared. */
+export const TIME_BONUS_PER_SEC = 2;
+
+/** Cruise speed the screenshot autopilot aims for, knots. */
+export const AUTOPILOT_CRUISE_KT = 126;
 
 /** One level: palette, weather, rings. Sky colours are [top, horizon, far glow]. */
 export const LEVELS = [

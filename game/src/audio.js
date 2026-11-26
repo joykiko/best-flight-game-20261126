@@ -1,7 +1,8 @@
 // Procedural sound with WebAudio — no audio files, so the game stays fully offline.
 // A two-oscillator engine whose pitch follows the throttle, filtered wind noise that
 // rises with airspeed, and little synth voices for the ring chime, the near-miss tick,
-// the level fanfare and the crash. Everything is created lazily on the first gesture.
+// the stall warning, the level fanfare and the crash. Everything is created lazily on
+// the first gesture, as browsers require.
 
 export function createAudio() {
   let ctx = null;
@@ -10,6 +11,7 @@ export function createAudio() {
   let engineGain = null;
   let windGain = null;
   let muted = false;
+  let lastStallWarnAt = -10; // ctx.currentTime of the last stall beep (cooldown below)
 
   function ensure() {
     if (ctx !== null) return true;
@@ -100,6 +102,14 @@ export function createAudio() {
     },
     nearMiss() {
       tone(1180, 0, 0.07, 'triangle', 0.08);
+    },
+    /** Two short beeps, at most once a second — the audible half of the STALL warning. */
+    stallWarn() {
+      if (ctx === null || muted) return;
+      if (ctx.currentTime - lastStallWarnAt < 1.0) return;
+      lastStallWarnAt = ctx.currentTime;
+      tone(392, 0, 0.09, 'square', 0.07);
+      tone(392, 0.14, 0.09, 'square', 0.07);
     },
     fanfare() {
       tone(523, 0, 0.16, 'triangle', 0.14);

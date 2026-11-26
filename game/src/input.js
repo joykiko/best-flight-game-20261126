@@ -1,6 +1,6 @@
 // Input: keyboard, mouse and touch, normalised into one control state the world reads.
 // steerX/steerY are -1..1 (bank and pitch commands), throttle is -1..1, and the edge
-// flags (startPressed etc.) are consumed by main.js once per press.
+// flags (startPressed etc.) are consumed by main.js once per press via take().
 
 export function createInput(canvas) {
   const state = {
@@ -22,8 +22,9 @@ export function createInput(canvas) {
   window.addEventListener('keydown', (event) => {
     markGesture();
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(event.code)) event.preventDefault();
+    if (event.repeat) return; // held keys must not re-fire the edge flags
     if (event.code === 'Enter' || event.code === 'Space') state.startPressed = true;
-    if (event.code === 'KeyP') state.pausePressed = true;
+    if (event.code === 'KeyP' || event.code === 'Escape') state.pausePressed = true;
     if (event.code === 'KeyM') state.mutePressed = true;
     keys.add(event.code);
   });
@@ -32,6 +33,7 @@ export function createInput(canvas) {
 
   function setPointer(event) {
     const rect = canvas.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
     pointer = {
       x: ((event.clientX - rect.left) / rect.width) * canvas.width,
       y: ((event.clientY - rect.top) / rect.height) * canvas.height,
@@ -45,12 +47,12 @@ export function createInput(canvas) {
   canvas.addEventListener('pointermove', (event) => {
     if (pointer !== null || event.pointerType === 'mouse') setPointer(event);
   });
-  canvas.addEventListener('pointerup', () => {
+  function clearPointer() {
     pointer = null;
-  });
-  canvas.addEventListener('pointercancel', () => {
-    pointer = null;
-  });
+  }
+  canvas.addEventListener('pointerup', clearPointer);
+  canvas.addEventListener('pointercancel', clearPointer);
+  canvas.addEventListener('pointerleave', clearPointer);
 
   /** Recompute the continuous axes from the held keys and the pointer. Called once per step. */
   state.poll = function poll() {

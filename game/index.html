@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Skyvale Ring Run — a complete offline flight game: fly the Kestrel SV-1 through every ring in three valleys.">
 <title>Skyvale Ring Run — a flight game</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1020; }
@@ -12,8 +13,9 @@
 </style>
 </head>
 <body>
-<canvas id="game" aria-label="Skyvale Ring Run: fly the Kestrel through every ring in the valley. Arrow keys, WASD or the mouse to steer; Shift and Control, or E and Q, for throttle."></canvas>
+<canvas id="game" aria-label="Skyvale Ring Run: fly the Kestrel through every ring in the valley. Arrow keys, WASD or the mouse to steer; Shift and Control, or E and Q, for throttle; P or Escape pauses."></canvas>
 <p id="status" role="status" aria-live="polite"></p>
+<noscript><p style="color:#eaf6ff;font-family:system-ui,sans-serif;padding:2rem">Skyvale Ring Run needs JavaScript — the whole game is a handful of plain script files, loaded locally, with no network requests.</p></noscript>
 <script type="module" src="./src/main.js"></script>
 </body>
 </html>

@@ -1,15 +1,22 @@
 // The world: a seeded valley, a little propeller plane, a line of rings, weather and
 // particles. Pure simulation — the renderer only reads this state, and shots.js can
 // step it forward with an autopilot to stage deterministic screenshots.
+//
+// Scoring, all constants from config.js: a ring pays RING.score plus a growing combo
+// bonus (RING.comboBonusPerStep per chain step), a near miss pays RING.nearScore and
+// breaks the combo, a clean miss just breaks it, and clearing a valley converts the
+// time left at TIME_BONUS_PER_SEC points per second. The world also counts misses
+// (ringsMissed) so the end screens can report the whole run honestly.
 
-import { LEVELS, PLANE, RING, VALLEY } from './config.js';
-import { mulberry32, noise1d, range } from './random.js';
+import { LEVELS, PLANE, RING, TIME_BONUS_PER_SEC, VALLEY } from './config.js';
+import { clamp, mulberry32, noise1d, range } from './random.js';
 
 export const EVENT_RING = 1;
 export const EVENT_NEAR = 2;
 export const EVENT_CRASH = 4;
 export const EVENT_CLEAR = 8;
 export const EVENT_TIMEOUT = 16;
+export const EVENT_STALL = 32; // set on steps flown below stall speed
 
 const KT_TO_MS = 0.514444;
 
@@ -47,12 +54,14 @@ export function createWorld() {
     particles: [],
     airfield: { x: 138, z0: 170, z1: 900, width: 38 },
     courseLength: 4000,
+    lastRingZ: 0, // z of the final ring; the clear line is 260 m past it
     time: 0,
     timeLeft: LEVELS[0].timeLimit,
     score: 0,
     combo: 0,
     bestCombo: 0,
     ringsHit: 0,
+    ringsMissed: 0,
     nextRing: 0,
     over: null, // null | 'crash' | 'time'
     cleared: false,
@@ -85,6 +94,7 @@ export function createWorld() {
     world.combo = 0;
     world.bestCombo = 0;
     world.ringsHit = 0;
+    world.ringsMissed = 0;
     world.nextRing = 0;
     world.time = 0;
     world.timeLeft = world.level.timeLimit;
@@ -101,9 +111,10 @@ export function createWorld() {
       const y = range(rng, 48, 168);
       world.rings.push({ x, y, z, state: i === 0 ? 'next' : 'pending' });
       z += range(rng, 350, 540);
-      x = Math.max(-165, Math.min(165, x + range(rng, -190, 190)));
+      x = clamp(x + range(rng, -190, 190), -165, 165);
     }
     world.courseLength = z + 500;
+    world.lastRingZ = world.rings.length > 0 ? world.rings[world.rings.length - 1].z : 0;
 
     world.trees = [];
     const treeRng = mulberry32(seed * 31 + levelIndex * 7 + 2);
@@ -176,19 +187,19 @@ export function createWorld() {
     // Bank toward the command, heading follows the bank.
     const targetBank = control.steerX * PLANE.bankMaxDeg;
     const bankDelta = PLANE.bankRateDeg * dt;
-    p.bankDeg += Math.max(-bankDelta, Math.min(bankDelta, targetBank - p.bankDeg));
+    p.bankDeg += clamp(targetBank - p.bankDeg, -bankDelta, bankDelta);
     p.headingDeg += (p.bankDeg / PLANE.bankMaxDeg) * PLANE.turnRateAtFullBank * dt;
     if (p.headingDeg > 180) p.headingDeg -= 360;
     if (p.headingDeg < -180) p.headingDeg += 360;
 
     // Pitch command, smoothed; climb authority grows with airspeed.
     p.pitch += (control.steerY - p.pitch) * Math.min(1, dt * 6);
-    const authority = Math.max(0.35, Math.min(1.15, p.speedKt / 115));
+    const authority = clamp(p.speedKt / 115, 0.35, 1.15);
 
     // Throttle changes speed; climbing bleeds it, diving feeds it.
     p.speedKt += control.throttle * PLANE.throttleRateKt * dt;
     p.speedKt -= p.pitch * 7.5 * dt;
-    p.speedKt = Math.max(PLANE.minSpeedKt, Math.min(PLANE.maxSpeedKt, p.speedKt));
+    p.speedKt = clamp(p.speedKt, PLANE.minSpeedKt, PLANE.maxSpeedKt);
 
     const speedMS = p.speedKt * KT_TO_MS;
     const headingRad = (p.headingDeg * Math.PI) / 180;
@@ -198,11 +209,12 @@ export function createWorld() {
     p.x += (Math.sin(headingRad) * speedMS + world.windGust) * dt;
     p.z += Math.cos(headingRad) * speedMS * dt;
     let vy = p.pitch * PLANE.climbAtFullPitch * authority + turb * dt * 8;
-    if (p.speedKt < PLANE.stallKt) vy -= PLANE.sinkAtStall * (1 - p.speedKt / PLANE.stallKt);
-    p.y += vy * dt;
-    if (p.y > 395) {
-      p.y = 395;
+    if (p.speedKt < PLANE.stallKt) {
+      vy -= PLANE.sinkAtStall * (1 - p.speedKt / PLANE.stallKt);
+      events |= EVENT_STALL;
     }
+    p.y += vy * dt;
+    if (p.y > PLANE.ceilingY) p.y = PLANE.ceilingY;
     p.propPhase += dt * (14 + p.speedKt * 0.16);
 
     // Timer.
@@ -222,26 +234,31 @@ export function createWorld() {
         world.ringsHit += 1;
         world.combo += 1;
         world.bestCombo = Math.max(world.bestCombo, world.combo);
-        world.score += RING.score + (world.combo - 1) * 15;
+        world.score += RING.score + (world.combo - 1) * RING.comboBonusPerStep;
         burst(ring.x, ring.y, ring.z, '#ffd34d', 22, 15);
         events |= EVENT_RING;
       } else if (d <= RING.radiusM + RING.nearMissM) {
         ring.state = 'missed';
+        world.ringsMissed += 1;
         world.score += RING.nearScore;
         world.combo = 0;
+        burst(ring.x, ring.y, ring.z, '#9fd8e8', 8, 9); // a faint graze of spray off the rim
         events |= EVENT_NEAR;
       } else {
         ring.state = 'missed';
+        world.ringsMissed += 1;
         world.combo = 0;
       }
       world.nextRing += 1;
       if (world.rings[world.nextRing]) world.rings[world.nextRing].state = 'next';
     }
 
-    // Level clear: every ring resolved and the plane past the last one.
-    if (world.nextRing >= world.rings.length && ring && p.z > ring.z + 260) {
+    // Level clear: every ring resolved and the plane 260 m past the last one.
+    // (Checked against lastRingZ, not the just-resolved ring: on later steps there
+    // is no "next" ring left to read, which is exactly when the plane crosses it.)
+    if (world.nextRing >= world.rings.length && p.z > world.lastRingZ + 260) {
       world.cleared = true;
-      world.score += Math.round(world.timeLeft) * 2;
+      world.score += Math.round(world.timeLeft) * TIME_BONUS_PER_SEC;
       events |= EVENT_CLEAR;
       return events;
     }
