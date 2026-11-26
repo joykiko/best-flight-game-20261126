@@ -1,106 +1,122 @@
-// Skyvale Ring Run — shared constants: field geometry, the plane, scoring and the
-// three levels. Everything the world, the renderer and the end screens agree on lives
-// here so they can never drift apart: if a number shapes the game, it is named here
-// exactly once and imported everywhere else.
+// Skyvale Ring Run — every tunable number lives in this one file.
+// Valleys, physics, scoring and palettes are data here so the rest of
+// the game can stay focused on a single job each.
 
-export const VIEW = { width: 1280, height: 720 };
+export const VIEW_WIDTH = 960;
+export const VIEW_HEIGHT = 540;
 
-/** Fixed simulation step, seconds. The world never advances by a frame's real length. */
-export const STEP = 1 / 60;
-
-/** Valley geometry, metres. The valley runs along +z; x is lateral, y is altitude. */
-export const VALLEY = {
-  halfWidth: 250, // flat floor from -250..250
-  ridgeBase: 250, // ridges start rising here
-  ridgeTop: 1400, // ridges are fully mountain by here
-  drawDistance: 2600, // fog swallows everything past this
-  floorY: 0,
-};
+export const SEED = 42;
 
 export const PLANE = {
-  startY: 90,
-  startSpeedKt: 118,
-  minSpeedKt: 55,
-  maxSpeedKt: 235,
+  minSpeedKt: 48,
+  maxSpeedKt: 168,
+  cruiseKt: 104,
   stallKt: 72,
-  ceilingY: 395, // hard altitude ceiling, metres — the valley air is thin up there
-  throttleRateKt: 55, // per second at full throttle command
-  bankMaxDeg: 58,
-  bankRateDeg: 150, // per second toward the commanded bank
-  turnRateAtFullBank: 26, // degrees of heading per second
-  climbAtFullPitch: 21, // metres per second
-  sinkAtStall: 13, // extra metres per second lost while stalled
-  radiusM: 7, // collision bubble around the plane
+  startAltFt: 2400,
+  minAltFt: 620,
+  maxAltFt: 5200,
+  throttleRate: 0.55,
+  accelKtPerSec: 26,
+  dragKtPerSec: 7,
+  pitchRateDeg: 46,
+  bankRateDeg: 88,
+  turnRateAtFullBank: 34,
+  climbPerPitch: 15.5,
+  sinkBaseFtPerSec: 26,
+  metresPerSecondAt100Kt: 118,
 };
 
-export const RING = {
-  radiusM: 30,
-  score: 100,
-  comboBonusPerStep: 15, // each chained ring in a combo pays this much more than the last
-  nearMissM: 16, // passing within ring radius + this, but outside, still pays a little
-  nearScore: 25,
+export const SCORING = {
+  ringBase: 120,
+  comboStep: 25,
+  comboCap: 8,
+  valleyTimeBonusPerSec: 9,
+  missPenalty: 0,
 };
 
-/** Points per second of clock left when a valley is cleared. */
-export const TIME_BONUS_PER_SEC = 2;
-
-/** Cruise speed the screenshot autopilot aims for, knots. */
-export const AUTOPILOT_CRUISE_KT = 126;
-
-/** One level: palette, weather, rings. Sky colours are [top, horizon, far glow]. */
-export const LEVELS = [
+export const VALLEYS = [
   {
-    name: 'Dawn Valley',
-    sub: 'Level 1 — first light, calm air',
+    id: 'dawn',
+    name: 'Valley 1 — Dawn Approach',
+    short: 'DAWN',
     rings: 10,
-    timeLimit: 170,
+    timeLimitSec: 170,
     wind: 0,
-    rain: 0,
-    sky: ['#2c4a7c', '#e8a56b', '#ffd9a0'],
-    sun: { x: 0.72, y: 0.30, colour: '#ffdf9e' },
-    ridgeFar: '#5a6b96',
-    ridgeNear: '#3d5a43',
-    floor: '#4a7a48',
-    floorAlt: '#41703f',
-    river: '#7fb6c9',
-    fog: '#e9b98a',
+    rain: false,
+    skyTop: '#2e4a7d',
+    skyMid: '#7fa6c9',
+    skyLow: '#f2c48d',
+    sun: '#ffd98f',
+    sunX: 0.78,
+    sunY: 0.2,
+    farHill: '#5d7ba0',
+    nearHill: '#476b52',
+    ground: '#6f9a58',
+    groundAlt: '#639050',
+    river: '#9fd3e8',
+    fog: 'rgba(242,196,141,0.16)',
   },
   {
-    name: 'Noon Peaks',
-    sub: 'Level 2 — high sun, gusty crosswind',
+    id: 'noon',
+    name: 'Valley 2 — Noon Peaks',
+    short: 'NOON PEAKS',
     rings: 12,
-    timeLimit: 185,
-    wind: 5.5,
-    rain: 0,
-    sky: ['#2f6fb4', '#a8d4f0', '#eaf7ff'],
-    sun: { x: 0.5, y: 0.14, colour: '#fff6d8' },
-    ridgeFar: '#7d90b8',
-    ridgeNear: '#4a6b52',
-    floor: '#57985c',
-    floorAlt: '#4c8a50',
-    river: '#8fd0e8',
-    fog: '#cfe8f7',
+    timeLimitSec: 185,
+    wind: 0.25,
+    rain: false,
+    skyTop: '#1d5fa8',
+    skyMid: '#5ea9e6',
+    skyLow: '#cfeef7',
+    sun: '#fff3b0',
+    sunX: 0.5,
+    sunY: 0.12,
+    farHill: '#7d94ad',
+    nearHill: '#4d7057',
+    ground: '#77a95e',
+    groundAlt: '#6a9a52',
+    river: '#a8dcf2',
+    fog: 'rgba(207,238,247,0.10)',
   },
   {
-    name: 'Storm Dusk',
-    sub: 'Level 3 — rain front, strong gusts',
+    id: 'storm',
+    name: 'Valley 3 — Storm Dusk',
+    short: 'STORM DUSK',
     rings: 14,
-    timeLimit: 200,
-    wind: 10,
-    rain: 1,
-    sky: ['#232c44', '#6b5878', '#c97e5a'],
-    sun: { x: 0.24, y: 0.34, colour: '#e8a37c' },
-    ridgeFar: '#454f6e',
-    ridgeNear: '#2f4238',
-    floor: '#3c6b45',
-    floorAlt: '#356040',
-    river: '#5f93a8',
-    fog: '#8a7390',
+    timeLimitSec: 200,
+    wind: 1,
+    rain: true,
+    skyTop: '#141c33',
+    skyMid: '#37486e',
+    skyLow: '#8a6a8e',
+    sun: '#d9a0b8',
+    sunX: 0.24,
+    sunY: 0.18,
+    farHill: '#3d4a68',
+    nearHill: '#2f4438',
+    ground: '#4c7350',
+    groundAlt: '#426647',
+    river: '#6f9db8',
+    fog: 'rgba(20,28,51,0.22)',
   },
 ];
 
-export const SCREEN_TITLE = 'title';
-export const SCREEN_PLAY = 'play';
-export const SCREEN_OVER = 'over';
-export const SCREEN_CLEAR = 'clear';
-export const SCREEN_WIN = 'win';
+export const RING = {
+  radiusWorld: 46,
+  spacingMin: 620,
+  spacingVar: 420,
+  firstAt: 780,
+  lateralMax: 150,
+  altMinFt: 1150,
+  altMaxFt: 4300,
+  gold: '#ffc93c',
+  goldDark: '#d99a16',
+  cleared: '#7de38b',
+  missed: '#e35d5d',
+};
+
+export const KEYS_HELP = [
+  'Arrows / WASD — pitch and bank',
+  'Shift / Ctrl or W / S — throttle up / down',
+  'Mouse / touch drag — steer toward pointer',
+  'Escape — pause   ·   R — restart valley',
+];

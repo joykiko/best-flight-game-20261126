@@ -3,19 +3,50 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Skyvale Ring Run — a complete offline flight game: fly the Kestrel SV-1 through every ring in three valleys.">
 <title>Skyvale Ring Run — a flight game</title>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1020; }
-  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-  /* Read aloud, never shown: the status line screen readers announce. */
-  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    background: #0c1420;
+    color: #dbe9f5;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    padding: 18px 10px;
+  }
+  h1 { font-size: 20px; margin: 0; letter-spacing: 0.06em; }
+  p.hint { margin: 0; font-size: 13px; color: #9db8cf; text-align: center; }
+  canvas {
+    width: min(96vw, 960px);
+    height: auto;
+    aspect-ratio: 16 / 9;
+    background: #20344f;
+    border: 1px solid #33506e;
+    border-radius: 10px;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
+    touch-action: none;
+  }
+  /* Screenshot mode (?shot=...): the game fills the whole frame. */
+  body.shot { padding: 0; }
+  body.shot h1, body.shot p.hint { display: none; }
+  body.shot canvas {
+    width: 100vw;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
 </style>
 </head>
 <body>
-<canvas id="game" aria-label="Skyvale Ring Run: fly the Kestrel through every ring in the valley. Arrow keys, WASD or the mouse to steer; Shift and Control, or E and Q, for throttle; P or Escape pauses."></canvas>
-<p id="status" role="status" aria-live="polite"></p>
-<noscript><p style="color:#eaf6ff;font-family:system-ui,sans-serif;padding:2rem">Skyvale Ring Run needs JavaScript — the whole game is a handful of plain script files, loaded locally, with no network requests.</p></noscript>
+<h1>SKYVALE RING RUN</h1>
+<canvas id="game" width="960" height="540"></canvas>
+<p class="hint">Arrows / WASD pitch &amp; bank · Shift / Ctrl throttle · Escape pauses · Fly through every gold ring.</p>
 <script type="module" src="./src/main.js"></script>
 </body>
 </html>

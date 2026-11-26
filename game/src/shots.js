@@ -1,72 +1,77 @@
-// The screenshot scenes behind ?shot=start|play|storm|end. Each one plays the real rules
-// forward from a fresh world for a fixed number of steps, steered by an autopilot that
-// aims at the next ring, so the frame is what a short game really looks like and the
-// same seed always gives the same frame. main.js also borrows the autopilot for the
-// title screen's attract flight.
+// Skyvale Ring Run — deterministic screenshot scenes.
+// ?shot=start|play|storm|end parks the game in a composed scene so
+// the maker's screenshots are real renders of the game's own code,
+// identical on every run (layouts come from the seeded RNG).
 
-import { AUTOPILOT_CRUISE_KT, SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE, STEP } from './config.js';
-import { angleDeltaDeg, clamp } from './random.js';
-import { EVENT_CRASH } from './world.js';
+import { VALLEYS } from './config.js';
 
-/** A pilot that aims at the next ring's centre and holds a cruise speed. */
-export function autopilot(world) {
-  const p = world.plane;
-  const ring = world.rings[world.nextRing];
-  let steerX = 0;
-  let steerY = 0;
-  if (ring) {
-    const desired = (Math.atan2(ring.x - p.x, ring.z - p.z) * 180) / Math.PI;
-    const err = angleDeltaDeg(desired, p.headingDeg);
-    steerX = clamp(err / 22, -1, 1);
-    steerY = clamp((ring.y - p.y) / 55, -1, 1);
-  } else {
-    steerY = clamp((110 - p.y) / 55, -1, 1);
+export function shotNameFromQuery(search) {
+  const params = new URLSearchParams(search);
+  const name = params.get('shot');
+  if (name === 'start' || name === 'play' || name === 'storm' || name === 'end') return name;
+  return null;
+}
+
+function parkAtRing(world, ringIndex, backMetres, lateralFrac, altOffsetFt) {
+  const ring = world.rings[ringIndex];
+  if (!ring) return;
+  world.plane.dist = Math.max(0, ring.dist - backMetres);
+  world.plane.lateral = ring.lateral * lateralFrac;
+  world.plane.altFt = ring.altFt + altOffsetFt;
+  // Rings before the camera count as already flown in the scene.
+  for (let i = 0; i < ringIndex; i += 1) world.rings[i].state = 'cleared';
+  world.nextRing = ringIndex;
+}
+
+export function setupShot(world, name) {
+  if (name === 'start') {
+    world.resetValley(0);
+    world.mode = 'title';
+    world.plane.dist = 260;
+    world.plane.altFt = 2500;
+    return;
   }
-  const throttle = clamp((AUTOPILOT_CRUISE_KT - p.speedKt) / 26, -1, 1);
-  return { steerX, steerY, throttle };
-}
-
-/** A pilot who stops flying the plane: nose down, a little bank, throttle up. The end scene. */
-function badPilot() {
-  return {
-    steerX: 0.3,
-    steerY: -1,
-    throttle: 0.8,
-  };
-}
-
-function fly(world, seconds, pilot) {
-  const steps = Math.round(seconds / STEP);
-  for (let i = 0; i < steps; i += 1) {
-    const events = world.step(STEP, pilot(world));
-    if (events & EVENT_CRASH) break;
-    if (world.cleared) break;
-  }
-}
-
-/**
- * Set `world` to the named scene and return the screen to draw over it.
- * start: the title over a live dawn valley. play: mid-flight on level 1, a ring ahead.
- * storm: mid-flight on level 3 in the rain. end: the game-over screen after a crash.
- */
-export function stageShot(name, world, seed) {
   if (name === 'play') {
-    world.reset(0, seed, false);
-    fly(world, 15, autopilot);
-    return { screen: world.over !== null ? SCREEN_OVER : SCREEN_PLAY };
+    world.resetValley(0);
+    world.mode = 'flying';
+    parkAtRing(world, 2, 620, 0.72, -160);
+    world.plane.speedKt = 118;
+    world.plane.throttle = 0.74;
+    world.plane.bankDeg = -14;
+    world.plane.pitchDeg = 4;
+    world.combo = 2;
+    world.valleyScore = 290;
+    world.timeLeft = VALLEYS[0].timeLimitSec - 38;
+    world.message = 'Ring +145  ·  combo x2';
+    world.messageT = 5;
+    return;
   }
   if (name === 'storm') {
-    world.reset(2, seed, false);
-    fly(world, 10, autopilot);
-    return { screen: world.over !== null ? SCREEN_OVER : SCREEN_PLAY };
+    world.resetValley(2);
+    world.mode = 'flying';
+    parkAtRing(world, 5, 560, 0.6, -120);
+    world.plane.speedKt = 126;
+    world.plane.throttle = 0.82;
+    world.plane.bankDeg = 17;
+    world.plane.pitchDeg = 2;
+    world.plane.headingDeg = 12;
+    world.combo = 4;
+    world.valleyScore = 760;
+    world.totalScore = 1980;
+    world.timeLeft = VALLEYS[2].timeLimitSec - 84;
+    world.message = 'Ring +195  ·  combo x4';
+    world.messageT = 5;
+    return;
   }
-  if (name === 'end') {
-    world.reset(0, seed, false);
-    fly(world, 12, autopilot);
-    fly(world, 20, badPilot);
-    return { screen: SCREEN_OVER };
-  }
-  world.reset(0, seed, false);
-  fly(world, 3.0, autopilot);
-  return { screen: SCREEN_TITLE };
+  // end: the completion card over the last valley.
+  world.resetValley(2);
+  parkAtRing(world, 13, 420, 0.85, -80);
+  for (const ring of world.rings) ring.state = 'cleared';
+  world.nextRing = world.rings.length;
+  world.totalCleared = 34;
+  world.totalMissed = 2;
+  world.bestCombo = 9;
+  world.valleyScore = 2410;
+  world.totalScore = 5310;
+  world.mode = 'complete';
 }

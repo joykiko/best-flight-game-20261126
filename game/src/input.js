@@ -1,88 +1,109 @@
-// Input: keyboard, mouse and touch, normalised into one control state the world reads.
-// steerX/steerY are -1..1 (bank and pitch commands), throttle is -1..1, and the edge
-// flags (startPressed etc.) are consumed by main.js once per press via take().
+// Skyvale Ring Run — keyboard and pointer input.
+// Owns the raw key set and pointer position, and exposes smooth axes
+// (pitch, bank, throttle delta) that the physics step consumes.
 
-export function createInput(canvas) {
-  const state = {
-    steerX: 0,
-    steerY: 0,
-    throttle: 0,
-    startPressed: false,
-    pausePressed: false,
-    mutePressed: false,
-    anyGesture: false, // set on the first interaction, so audio may start
-  };
-  const keys = new Set();
-  let pointer = null; // {x, y} in canvas pixels while the pointer is down or moved
+const TRACKED = new Set([
+  'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+  'KeyW', 'KeyA', 'KeyS', 'KeyD',
+  'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight',
+  'Space', 'KeyR',
+]);
 
-  function markGesture() {
-    state.anyGesture = true;
-  }
+export class Input {
+  constructor(canvas) {
+    this.keys = new Set();
+    this.pointer = { active: false, x: 0.5, y: 0.5 };
+    this.pausePressed = false;
+    this.restartPressed = false;
+    this.anyPressed = false;
 
-  window.addEventListener('keydown', (event) => {
-    markGesture();
-    if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(event.code)) event.preventDefault();
-    if (event.repeat) return; // held keys must not re-fire the edge flags
-    if (event.code === 'Enter' || event.code === 'Space') state.startPressed = true;
-    if (event.code === 'KeyP' || event.code === 'Escape') state.pausePressed = true;
-    if (event.code === 'KeyM') state.mutePressed = true;
-    keys.add(event.code);
-  });
-  window.addEventListener('keyup', (event) => keys.delete(event.code));
-  window.addEventListener('blur', () => keys.clear());
+    window.addEventListener('keydown', (ev) => {
+      if (ev.code === 'Escape') {
+        this.pausePressed = true;
+        return;
+      }
+      if (TRACKED.has(ev.code)) ev.preventDefault();
+      if (ev.code === 'KeyR' && !ev.repeat) this.restartPressed = true;
+      if (!ev.repeat) this.anyPressed = true;
+      this.keys.add(ev.code);
+    });
+    window.addEventListener('keyup', (ev) => {
+      this.keys.delete(ev.code);
+    });
+    window.addEventListener('blur', () => {
+      this.keys.clear();
+      this.pointer.active = false;
+    });
 
-  function setPointer(event) {
-    const rect = canvas.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) return;
-    pointer = {
-      x: ((event.clientX - rect.left) / rect.width) * canvas.width,
-      y: ((event.clientY - rect.top) / rect.height) * canvas.height,
-    };
-  }
-  canvas.addEventListener('pointerdown', (event) => {
-    markGesture();
-    state.startPressed = true;
-    setPointer(event);
-  });
-  canvas.addEventListener('pointermove', (event) => {
-    if (pointer !== null || event.pointerType === 'mouse') setPointer(event);
-  });
-  function clearPointer() {
-    pointer = null;
-  }
-  canvas.addEventListener('pointerup', clearPointer);
-  canvas.addEventListener('pointercancel', clearPointer);
-  canvas.addEventListener('pointerleave', clearPointer);
-
-  /** Recompute the continuous axes from the held keys and the pointer. Called once per step. */
-  state.poll = function poll() {
-    let x = 0;
-    let y = 0;
-    let t = 0;
-    if (keys.has('ArrowLeft') || keys.has('KeyA')) x -= 1;
-    if (keys.has('ArrowRight') || keys.has('KeyD')) x += 1;
-    if (keys.has('ArrowUp') || keys.has('KeyW')) y += 1; // pull up = climb
-    if (keys.has('ArrowDown') || keys.has('KeyS')) y -= 1;
-    if (keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('KeyE')) t += 1;
-    if (keys.has('ControlLeft') || keys.has('ControlRight') || keys.has('KeyQ')) t -= 1;
-    if (pointer !== null) {
-      // Steer toward the pointer: right of centre banks right, high on screen climbs.
-      const cx = canvas.width / 2;
-      const cy = canvas.height * 0.52;
-      x = Math.max(-1, Math.min(1, (pointer.x - cx) / (canvas.width * 0.28)));
-      y = Math.max(-1, Math.min(1, (cy - pointer.y) / (canvas.height * 0.24)));
+    if (canvas) {
+      const updatePointer = (ev) => {
+        const rect = canvas.getBoundingClientRect();
+        this.pointer.x = (ev.clientX - rect.left) / Math.max(1, rect.width);
+        this.pointer.y = (ev.clientY - rect.top) / Math.max(1, rect.height);
+        this.pointer.active = true;
+        this.anyPressed = true;
+      };
+      canvas.addEventListener('pointermove', updatePointer);
+      canvas.addEventListener('pointerdown', updatePointer);
+      canvas.addEventListener('pointerleave', () => {
+        this.pointer.active = false;
+      });
     }
-    state.steerX = x;
-    state.steerY = y;
-    state.throttle = t;
-  };
+  }
 
-  /** Consume an edge flag: true once per press. */
-  state.take = function take(flag) {
-    const value = state[flag];
-    state[flag] = false;
-    return value;
-  };
+  down(...codes) {
+    return codes.some((code) => this.keys.has(code));
+  }
 
-  return state;
+  // -1..1, positive pitches the nose up. Stick convention: pulling
+  // back (ArrowDown) climbs, pushing forward (ArrowUp) descends, and
+  // dragging the pointer above centre climbs toward it.
+  pitchAxis() {
+    let stick = 0;
+    if (this.down('ArrowDown')) stick += 1;
+    if (this.down('ArrowUp')) stick -= 1;
+    if (this.pointer.active) stick += (0.5 - this.pointer.y) * 1.4;
+    return clampUnit(stick);
+  }
+
+  // -1..1, positive banks right.
+  bankAxis() {
+    let stick = 0;
+    if (this.down('ArrowRight', 'KeyD')) stick += 1;
+    if (this.down('ArrowLeft', 'KeyA')) stick -= 1;
+    if (this.pointer.active) stick += (this.pointer.x - 0.5) * 1.6;
+    return clampUnit(stick);
+  }
+
+  // -1..1 throttle change request.
+  throttleAxis() {
+    let axis = 0;
+    if (this.down('ShiftLeft', 'ShiftRight', 'KeyW')) axis += 1;
+    if (this.down('ControlLeft', 'ControlRight', 'KeyS')) axis -= 1;
+    return axis;
+  }
+
+  consumePause() {
+    const was = this.pausePressed;
+    this.pausePressed = false;
+    return was;
+  }
+
+  consumeRestart() {
+    const was = this.restartPressed;
+    this.restartPressed = false;
+    return was;
+  }
+
+  consumeAny() {
+    const was = this.anyPressed;
+    this.anyPressed = false;
+    return was;
+  }
+}
+
+function clampUnit(value) {
+  if (value > 1) return 1;
+  if (value < -1) return -1;
+  return value;
 }
